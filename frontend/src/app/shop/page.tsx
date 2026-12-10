@@ -6,8 +6,9 @@ import type { ShopItem } from '@/app/types/shop.types.';
 
 import { api, ApiError } from '@/config/api';
 import useAuth from '@/hooks/useAuth';
-import { Avatar, Button, EmptyState } from '@/components';
+import { Button, EmptyState } from '@/components';
 import { RequireAuth } from '@/components/RequireAuth';
+import ShopBanner from './ShopBanner';
 import ShopItems from './ShopItems';
 
 interface ShopData {
@@ -136,26 +137,17 @@ function MyShopContent() {
 
   return (
     <div>
-      {/* Full-width shop banner */}
-      <section className="relative left-1/2 w-screen -translate-x-1/2 bg-primary py-8 text-white">
-        <div className="mx-auto flex w-full max-w-[1076px] flex-col items-center gap-5 px-8 min-[800px]:flex-row">
-          <div className="flex h-24 w-24 shrink-0 items-center justify-center">
-            <Avatar name={shop.owner.name} src={shop.owner.avatarUrl ?? undefined} size="lg" />
-          </div>
-
-          <div className="min-w-0 flex-1 text-center min-[800px]:text-left">
-            <h1 className="font-display text-[28px] font-black leading-tight">{shop.name}</h1>
-
-            {shop.subline && <p className="mt-1 text-sm text-[#eaf6fa]">{shop.subline}</p>}
-
-            <p className="mt-2 font-bold">{shop.items.length} items listed</p>
-          </div>
-
+      <ShopBanner
+        name={shop.name}
+        subline={shop.subline}
+        owner={shop.owner}
+        itemCountLabel={`${shop.items.length} items listed`}
+        action={
           <Button type="button" variant="outlineLight" onClick={() => router.push('/account')}>
             Edit account
           </Button>
-        </div>
-      </section>
+        }
+      />
 
       {/* Shop products */}
       <div className="mx-auto w-full max-w-[1076px] px-8 py-8">

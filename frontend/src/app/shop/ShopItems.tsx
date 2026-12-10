@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, ConfirmDialog, EmptyState, ItemCard } from '@/components';
 import { api, ApiError } from '@/config/api';
@@ -11,6 +11,8 @@ import ItemActions, { type ItemUpdate } from './ItemActions';
 interface ShopItemsProps {
   items: ShopItem[];
   seller: string;
+  /** Replaces the owner's "add your first item" prompt, e.g. on the public shop page. */
+  emptyState?: ReactNode;
 }
 const cardShell = [
   'flex flex-col overflow-hidden rounded-card border border-border bg-surface',
@@ -19,7 +21,7 @@ const cardShell = [
   '[&>button]:hover:translate-y-0 [&>button]:hover:shadow-none',
 ].join(' ');
 
-export default function ShopItems({ items, seller }: ShopItemsProps) {
+export default function ShopItems({ items, seller, emptyState }: ShopItemsProps) {
   const router = useRouter();
   const toast = useToast();
   const { user } = useAuth();
@@ -58,6 +60,8 @@ export default function ShopItems({ items, seller }: ShopItemsProps) {
   };
 
   if (shopItems.length === 0) {
+    if (emptyState) return emptyState;
+
     return (
       <EmptyState
         variant="boxed"
