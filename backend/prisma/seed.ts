@@ -63,9 +63,18 @@ async function main() {
   //    `email` is unique on User and `ownerId` is unique on Shop,
   //    so both upsert cleanly.
   // ----------------------------------------------------------
+  // Hand-drawn avatars from DiceBear's "notionists" style (CC0),
+  // on the brand's pastel tints (primary-100, secondary-100,
+  // tertiary-100). Absolute URLs, because the account form only
+  // accepts http(s) avatar URLs. Hair and beard are pinned per
+  // person, since the seed alone picks them at random.
+  const avatar = (seed: string, bg: string, features: string) =>
+    `https://api.dicebear.com/9.x/notionists/svg?seed=${seed}&backgroundColor=${bg}&${features}`;
+
   const userSeed = [
     {
       key: 'lena',
+      avatarUrl: avatar('lena', 'e3f1f5', 'hair=variant28&beardProbability=0'),
       email: 'lena@redi-school.org',
       name: 'Lena K.',
       isAdmin: false,
@@ -74,6 +83,7 @@ async function main() {
     },
     {
       key: 'omar',
+      avatarUrl: avatar('omar', 'fde5db', 'hair=variant22&beard=variant03&beardProbability=100'),
       email: 'omar@redi-school.org',
       name: 'Omar M.',
       isAdmin: false,
@@ -82,6 +92,7 @@ async function main() {
     },
     {
       key: 'mira',
+      avatarUrl: avatar('mira', 'e1e9ec', 'hair=variant46&beardProbability=0'),
       email: 'mira@redi-school.org',
       name: 'Mira S.',
       isAdmin: false,
@@ -90,6 +101,7 @@ async function main() {
     },
     {
       key: 'jonas',
+      avatarUrl: avatar('jonas', 'fde5db', 'hair=variant34&beardProbability=0'),
       email: 'jonas@redi-school.org',
       name: 'Jonas B.',
       isAdmin: false,
@@ -98,6 +110,7 @@ async function main() {
     },
     {
       key: 'sara',
+      avatarUrl: avatar('sara', 'e3f1f5', 'hair=variant47&beardProbability=0'),
       email: 'sara@redi-school.org',
       name: 'Sara T.',
       isAdmin: false,
@@ -106,6 +119,11 @@ async function main() {
     },
     {
       key: 'admin',
+      avatarUrl: avatar(
+        'admin',
+        'e1e9ec',
+        'hair=variant33&beardProbability=0&glasses=variant01&glassesProbability=100'
+      ),
       email: 'admin@redi-school.org',
       name: 'ReDiCycle Admin',
       isAdmin: true,
@@ -122,12 +140,14 @@ async function main() {
       where: { email: user.email },
       update: {
         name: user.name,
+        avatarUrl: user.avatarUrl,
         isAdmin: user.isAdmin,
         passwordHash,
       },
       create: {
         email: user.email,
         name: user.name,
+        avatarUrl: user.avatarUrl,
         isAdmin: user.isAdmin,
         passwordHash,
       },
