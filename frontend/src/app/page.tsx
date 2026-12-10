@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import { Banner } from '@/components/Banner';
+import { parsePriceToCents } from '@/lib/price';
 import { fetchServerApiSafe, type ServerApiResult } from '@/lib/serverApi';
 import BrowseResults from './BrowseResults';
 import HomeCategories, { type Category } from './HomeCategories';
@@ -27,6 +28,8 @@ interface HomeProps {
     q?: string | string[];
     category?: string | string[];
     shopId?: string | string[];
+    view?: string | string[];
+    maxPrice?: string | string[];
   }>;
 }
 
@@ -38,7 +41,11 @@ const Home = async ({ searchParams }: HomeProps) => {
   const hasFilters = Boolean(
     firstSearchParam(params.q) ||
     firstSearchParam(params.category) ||
-    firstSearchParam(params.shopId)
+    firstSearchParam(params.shopId) ||
+    ['all', 'deals'].includes(firstSearchParam(params.view)) ||
+    // Same check BrowseResults uses, so an unreadable maxPrice still shows the rows.
+    (firstSearchParam(params.maxPrice) !== '' &&
+      parsePriceToCents(firstSearchParam(params.maxPrice)).ok)
   );
   const rowsPromise = hasFilters ? null : fetchServerApiSafe<{ rows: HomeRow[] }>('/home-rows');
 

@@ -43,7 +43,7 @@ export class ItemService {
   }
 
   async getItems(params: GetItemsQuery) {
-    const { category, q, shopId, take, skip } = params;
+    const { category, q, shopId, deals, maxPriceCents, take, skip } = params;
 
     const where: Prisma.ItemWhereInput = {
       sold: false,
@@ -55,6 +55,14 @@ export class ItemService {
 
     if (shopId) {
       where.shopId = shopId;
+    }
+
+    if (deals) {
+      where.oldPriceCents = { not: null };
+    }
+
+    if (maxPriceCents !== undefined) {
+      where.priceCents = { lte: maxPriceCents };
     }
 
     if (q) {

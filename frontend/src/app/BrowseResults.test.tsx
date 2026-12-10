@@ -194,3 +194,63 @@ it('shows curated rows only after clearing a category filter', async () => {
   expect(container.textContent).toContain('fresh finds curated rows');
   expect(container.querySelector('[aria-labelledby="browse-results-heading"]')).toBeNull();
 });
+
+it.each([
+  ['view=all', '/api/items?take=100', 'Everything'],
+  ['view=deals', '/api/items?deals=true&take=100', 'Deals'],
+])('lists items instead of the curated rows for %s', async (searchParams, path, title) => {
+  navigationState.searchParams = searchParams;
+  await act(async () =>
+    root.render(
+      <BrowseResults>
+        <p>fresh finds curated rows</p>
+      </BrowseResults>
+    )
+  );
+
+  await respond(path, { items: [], total: 0 });
+
+  expect(container.textContent).not.toContain('fresh finds curated rows');
+  expect(container.querySelector('#browse-results-heading')?.textContent).toBe(title);
+});
+
+it('filters by maximum price from the euro amount in the URL', async () => {
+  navigationState.searchParams = 'maxPrice=10';
+  await act(async () =>
+    root.render(
+      <BrowseResults>
+        <p>fresh finds curated rows</p>
+      </BrowseResults>
+    )
+  );
+
+  await respond('/api/items?maxPriceCents=1000&take=100', { items: [], total: 0 });
+
+  expect(container.textContent).not.toContain('fresh finds curated rows');
+  expect(container.querySelector('#browse-results-heading')?.textContent).toBe('Up to € 10');
+});
+
+it('combines the maximum price with a category', async () => {
+  navigationState.searchParams = 'category=books&maxPrice=5.50';
+  await act(async () => root.render(<BrowseResults />));
+
+  await respond('/api/items?category=books&maxPriceCents=550&take=100', { items: [], total: 0 });
+
+  expect(container.querySelector('#browse-results-heading')?.textContent).toBe(
+    'Books · Up to € 5.50'
+  );
+});
+
+it('ignores a maxPrice it cannot read and keeps the curated rows', async () => {
+  navigationState.searchParams = 'maxPrice=cheap';
+  await act(async () =>
+    root.render(
+      <BrowseResults>
+        <p>fresh finds curated rows</p>
+      </BrowseResults>
+    )
+  );
+
+  expect(container.textContent).toContain('fresh finds curated rows');
+  expect(pending).toHaveLength(0);
+});

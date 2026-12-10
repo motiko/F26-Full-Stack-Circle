@@ -6,6 +6,7 @@ import EmptyState from '@/components/EmptyState/EmptyState';
 import ItemCard from '@/components/ItemCard/ItemCard';
 import type { ItemCondition } from '@/components/ItemCard/ItemCard.types';
 import { useApi } from '@/hooks';
+import { formatPrice, parsePriceToCents } from '@/lib/price';
 import HomeRows, { type HomeRow } from './HomeRows';
 
 type BrowseItem = {
@@ -69,22 +70,59 @@ const categoryTitle = (category: string) =>
     .map((word) => word[0].toUpperCase() + word.slice(1))
     .join(' ');
 
-const itemsUrl = (query: string, category: string, shopId: string) => {
+/** `?view=` values the "see everything →" style links in the homepage rows point to. */
+type BrowseView = 'all' | 'deals';
+
+const parseView = (value: string | null | undefined): BrowseView | '' =>
+  value === 'all' || value === 'deals' ? value : '';
+
+const viewTitles: Record<BrowseView, string> = { all: 'Everything', deals: 'Deals' };
+
+/** `?maxPrice=` is in euros, like the prices people see; an unreadable value is ignored. */
+const parseMaxPrice = (value: string | null | undefined): number | null => {
+  if (!value) return null;
+  const parsed = parsePriceToCents(value);
+  return parsed.ok ? parsed.cents : null;
+};
+
+const maxPriceTitle = (cents: number | null) =>
+  cents === null ? '' : cents === 0 ? 'Free' : `Up to ${formatPrice(cents)}`;
+
+const itemsUrl = (
+  query: string,
+  category: string,
+  shopId: string,
+  view: BrowseView | '' = '',
+  maxPriceCents: number | null = null
+) => {
   const params = new URLSearchParams();
   if (query) params.set('q', query);
   if (category) params.set('category', category);
   if (shopId) params.set('shopId', shopId);
+  if (view === 'deals') params.set('deals', 'true');
+  if (maxPriceCents !== null) params.set('maxPriceCents', String(maxPriceCents));
   params.set('take', '100');
   return `/items?${params.toString()}`;
 };
 
-const resultsTitle = (query: string, category: string, items: BrowseItem[], shopName = '') => {
+const resultsTitle = (
+  query: string,
+  category: string,
+  items: BrowseItem[],
+  shopName = '',
+  maxPriceCents: number | null = null
+) => {
   const displayCategory =
     items.find((item) => item.category.slug === category)?.category.name ??
     (category ? categoryTitle(category) : '');
-  const titleParts = [displayCategory, query ? `"${query}"` : '', shopName].filter(Boolean);
+  const priceTitle = maxPriceTitle(maxPriceCents);
+  const titleParts = [displayCategory, query ? `"${query}"` : '', shopName, priceTitle].filter(
+    Boolean
+  );
 
-  return query && !category && !shopName ? `Results for "${query}"` : titleParts.join(' · ');
+  return query && !category && !shopName && !priceTitle
+    ? `Results for "${query}"`
+    : titleParts.join(' · ');
 };
 
 const ResultsSection = ({
@@ -152,15 +190,27 @@ const ResultsSection = ({
   );
 };
 
-const ItemFilteredResults = ({ query, category }: { query: string; category: string }) => {
-  const browse = useApi<BrowseResponse>(itemsUrl(query, category, ''));
+const ItemFilteredResults = ({
+  query,
+  category,
+  view,
+  maxPriceCents,
+}: {
+  query: string;
+  category: string;
+  view: BrowseView | '';
+  maxPriceCents: number | null;
+}) => {
+  const browse = useApi<BrowseResponse>(itemsUrl(query, category, '', view, maxPriceCents));
   const items = (browse.data?.items ?? []).filter((item) => !item.sold);
   return (
     <ResultsSection
       items={items}
       loading={browse.loading}
       error={browse.error}
-      title={resultsTitle(query, category, items)}
+      title={
+        resultsTitle(query, category, items, '', maxPriceCents) || (view ? viewTitles[view] : '')
+      }
       errorMessage="We couldn't load these items. Please try again."
     />
   );
@@ -170,12 +220,14 @@ const ShopFilteredResults = ({
   query,
   category,
   shopId,
+  maxPriceCents,
 }: {
   query: string;
   category: string;
   shopId: string;
+  maxPriceCents: number | null;
 }) => {
-  const browse = useApi<BrowseResponse>(itemsUrl(query, category, shopId));
+  const browse = useApi<BrowseResponse>(itemsUrl(query, category, shopId, '', maxPriceCents));
   const shop = useApi<ShopResponse>(`/shops/${encodeURIComponent(shopId)}`);
   const items = (browse.data?.items ?? []).filter((item) => !item.sold);
   return (
@@ -183,7 +235,7 @@ const ShopFilteredResults = ({
       items={items}
       loading={browse.loading || shop.loading}
       error={browse.error ?? shop.error}
-      title={resultsTitle(query, category, items, shop.data?.shop.name)}
+      title={resultsTitle(query, category, items, shop.data?.shop.name, maxPriceCents)}
       errorMessage="We couldn't load this shop or its items. Please try again."
     />
   );
@@ -193,15 +245,29 @@ const FilteredResults = ({
   query,
   category,
   shopId,
+  view,
+  maxPriceCents,
 }: {
   query: string;
   category: string;
   shopId: string;
+  view: BrowseView | '';
+  maxPriceCents: number | null;
 }) =>
   shopId ? (
-    <ShopFilteredResults query={query} category={category} shopId={shopId} />
+    <ShopFilteredResults
+      query={query}
+      category={category}
+      shopId={shopId}
+      maxPriceCents={maxPriceCents}
+    />
   ) : (
-    <ItemFilteredResults query={query} category={category} />
+    <ItemFilteredResults
+      query={query}
+      category={category}
+      view={view}
+      maxPriceCents={maxPriceCents}
+    />
   );
 
 interface BrowseResultsProps {
@@ -216,9 +282,17 @@ const BrowseResults = ({ initialRows, initialRowsError = false, children }: Brow
   const query = searchParams.get('q')?.trim() ?? '';
   const category = searchParams.get('category')?.trim() ?? '';
   const shopId = searchParams.get('shopId')?.trim() ?? '';
+  const view = parseView(searchParams.get('view')?.trim());
+  const maxPriceCents = parseMaxPrice(searchParams.get('maxPrice')?.trim());
 
-  return query || category || shopId ? (
-    <FilteredResults query={query} category={category} shopId={shopId} />
+  return query || category || shopId || view || maxPriceCents !== null ? (
+    <FilteredResults
+      query={query}
+      category={category}
+      shopId={shopId}
+      view={view}
+      maxPriceCents={maxPriceCents}
+    />
   ) : (
     (children ?? <HomeRows initialRows={initialRows} initialError={initialRowsError} />)
   );

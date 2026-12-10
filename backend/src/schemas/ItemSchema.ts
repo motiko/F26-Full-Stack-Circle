@@ -47,6 +47,17 @@ export const getItemsQuerySchema = z.object({
   category: z.string().optional(),
   q: z.string().optional(),
   shopId: z.string().optional(),
+  // Only items whose seller dropped the price (oldPriceCents is set).
+  deals: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((val) => val === 'true'),
+  // Only items priced at or below this many cents.
+  maxPriceCents: z
+    .string()
+    .optional()
+    .transform((val) => (val === undefined ? undefined : Number(val)))
+    .pipe(z.number().int().nonnegative().optional()),
   take: z
     .string()
     .optional()

@@ -7,7 +7,6 @@ import { Button } from '../components/Button';
 import { ItemCard } from '../components/ItemCard';
 import type { ItemCondition } from '../components/ItemCard/ItemCard.types';
 import { api } from '../config/api';
-import { useToast } from '../hooks';
 
 /** One item in GET /api/home-rows, in the order the admin chose. */
 type HomeRowItem = {
@@ -33,12 +32,22 @@ export type HomeRow = {
  * rowCopy only covers the four keys defined in the prototype spec (#49).
  * A row with an unknown key renders with just its title: no subline or link.
  */
-const rowCopy: Record<string, { subline: string; linkLabel: string; href?: string }> = {
-  fresh: { subline: 'just listed by the community', linkLabel: 'see everything', href: '/' },
-  // There is no price filter in the backend yet, so this link shows the
-  // prototype's toast instead of going anywhere.
-  cheap: { subline: 'broke, but make it fashion', linkLabel: 'more bargains' },
-  deals: { subline: 'prices dropped by the sellers', linkLabel: 'see all deals', href: '/' },
+const rowCopy: Record<string, { subline: string; linkLabel: string; href: string }> = {
+  fresh: {
+    subline: 'just listed by the community',
+    linkLabel: 'see everything',
+    href: '/?view=all',
+  },
+  cheap: {
+    subline: 'broke, but make it fashion',
+    linkLabel: 'more bargains',
+    href: '/?maxPrice=10',
+  },
+  deals: {
+    subline: 'prices dropped by the sellers',
+    linkLabel: 'see all deals',
+    href: '/?view=deals',
+  },
   tech: {
     subline: 'pre-loved gadgets that still go beep',
     linkLabel: 'all electronics',
@@ -96,7 +105,6 @@ const HomeRows = ({ initialRows = [], initialError = false }: HomeRowsProps) => 
   // Items whose photo failed to load: they show the card's placeholder instead.
   const [brokenIds, setBrokenIds] = useState<ReadonlySet<string>>(new Set());
   const router = useRouter();
-  const toast = useToast();
 
   useEffect(() => () => controllerRef.current?.abort(), []);
 
@@ -177,19 +185,10 @@ const HomeRows = ({ initialRows = [], initialError = false }: HomeRowsProps) => 
                 {row.title}
               </h2>
               {copy && <p className="text-muted max-[800px]:hidden">{copy.subline}</p>}
-              {copy?.href && (
+              {copy && (
                 <Link href={copy.href} className={linkClassName}>
                   <LinkLabel label={copy.linkLabel} />
                 </Link>
-              )}
-              {copy && !copy.href && (
-                <button
-                  type="button"
-                  className={`${linkClassName} cursor-pointer`}
-                  onClick={() => toast.success("Filter by price is on the students' backlog 😉")}
-                >
-                  <LinkLabel label={copy.linkLabel} />
-                </button>
               )}
             </div>
 
