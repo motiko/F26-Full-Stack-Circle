@@ -39,6 +39,15 @@ type OpenThread = { id: string; thread: ThreadDetail | null };
 
 type ListThread = ThreadListProps['threads'][number];
 
+/**
+ * How often an open inbox checks for new messages. The API runs as serverless
+ * functions, which cannot hold a WebSocket open, so the inbox polls instead:
+ * a few seconds is live enough for a chat, and it works the same locally and on Vercel.
+ */
+const POLL_MS = 3_000;
+
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
 const startOfDay = (date: Date) =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 
@@ -87,6 +96,15 @@ const Inbox = () => {
 
   const [draft, setDraft] = useState('');
   const endRef = useRef<HTMLDivElement>(null);
+
+  // The poll reads these from refs, so its timer is not restarted on every render.
+  const activeIdRef = useRef(activeId);
+  // Bumped after every send: a poll that started before it may miss the new
+  // message, so its (stale) answer is dropped instead of hiding that message.
+  const sendCount = useRef(0);
+  useEffect(() => {
+    activeIdRef.current = activeId;
+  }, [activeId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -138,11 +156,68 @@ const Inbox = () => {
     return () => controller.abort();
   }, [activeId, threadRequest, markRead]);
 
+  // Keep the list and the open conversation live: refetch both every few
+  // seconds while the tab is visible, and straight away when it becomes visible.
+  useEffect(() => {
+    const controller = new AbortController();
+    let pending = false;
+
+    const poll = async () => {
+      if (pending || document.hidden || controller.signal.aborted) return;
+      pending = true;
+      const id = activeIdRef.current;
+      const sendsBefore = sendCount.current;
+
+      try {
+        const [list, detail] = await Promise.all([
+          api.get<{ threads: ThreadSummary[] }>('/threads', { signal: controller.signal }),
+          id
+            ? api.get<{ thread: ThreadDetail }>(`/threads/${id}`, { signal: controller.signal })
+            : null,
+        ]);
+        if (controller.signal.aborted || sendCount.current !== sendsBefore) return;
+
+        if (list) {
+          // Same data keeps the same array, so nothing re-renders between messages.
+          setThreads((shown) => (shown && sameJson(shown, list.threads) ? shown : list.threads));
+          setListFailed(false);
+        }
+
+        if (detail && id && id === activeIdRef.current) {
+          setOpen((shown) =>
+            shown?.id === id && shown.thread && sameJson(shown.thread, detail.thread)
+              ? shown
+              : { id, thread: detail.thread }
+          );
+          // They are looking at it, so a message that just arrived is read.
+          if (detail.thread.unread) markRead(id);
+        }
+      } catch {
+        // A missed poll is not worth an error: the next one tries again.
+      } finally {
+        pending = false;
+      }
+    };
+
+    const interval = window.setInterval(poll, POLL_MS);
+    const onVisibility = () => void poll();
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      controller.abort();
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [markRead]);
+
   // A chat that opens at its oldest message feels broken: show the newest one
-  // when a thread opens and after every send.
+  // when a thread opens and whenever a message is sent or arrives. Only then:
+  // a poll that just marks a message read must not yank someone reading older ones.
+  const shownThreadId = thread?.id;
+  const messageCount = thread?.messages.length ?? 0;
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'nearest' });
-  }, [thread]);
+  }, [shownThreadId, messageCount]);
 
   const retryList = () => {
     setListFailed(false);
@@ -163,6 +238,7 @@ const Inbox = () => {
     try {
       const data = await api.post<{ message: Message }>(`/threads/${threadId}/messages`, { body });
       if (!data) return;
+      sendCount.current += 1;
       const { message } = data;
 
       setOpen((shown) =>
