@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
@@ -21,9 +22,21 @@ export type Shop = {
 interface LovedShopsProps {
   initialShops?: Shop[];
   initialError?: boolean;
+  /** How many shops to load on retry; omit to load every shop (the /shops page). */
+  take?: number;
+  /** Shows a "see all shops" link to /shops next to the heading (the home page row). */
+  showSeeAll?: boolean;
+  /** Renders the heading as the page's h1 instead of a section h2. */
+  asPage?: boolean;
 }
 
-const LovedShops = ({ initialShops = [], initialError = false }: LovedShopsProps) => {
+const LovedShops = ({
+  initialShops = [],
+  initialError = false,
+  take,
+  showSeeAll = false,
+  asPage = false,
+}: LovedShopsProps) => {
   const [shops, setShops] = useState<Shop[]>(initialShops);
   const [error, setError] = useState<boolean>(initialError);
   const [loading, setLoading] = useState<boolean>(false);
@@ -41,7 +54,7 @@ const LovedShops = ({ initialShops = [], initialError = false }: LovedShopsProps
     setError(false);
 
     try {
-      const response = await api.get<{ shops: Shop[] }>('/shops?take=4', {
+      const response = await api.get<{ shops: Shop[] }>(take ? `/shops?take=${take}` : '/shops', {
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
@@ -57,16 +70,28 @@ const LovedShops = ({ initialShops = [], initialError = false }: LovedShopsProps
     }
   };
 
+  const Heading = asPage ? 'h1' : 'h2';
+  const skeletonCount = take ?? 8;
+
   return (
     <section aria-labelledby="shops-heading" className="mt-9 mb-12">
       <div className="mb-5 flex flex-wrap items-baseline gap-3">
-        <h2
+        <Heading
           id="shops-heading"
           className="font-display text-[24px] font-black tracking-[-0.3px] text-ink"
         >
-          shops we love 💛
-        </h2>
+          {asPage ? 'all shops 💛' : 'shops we love 💛'}
+        </Heading>
         <p className="text-body text-muted">lovely humans selling lovely things</p>
+        {showSeeAll && (
+          <Link
+            href="/shops"
+            className="ml-auto shrink-0 text-caption font-bold text-title hover:underline"
+          >
+            <span className="max-[800px]:hidden">see all shops →</span>
+            <span className="hidden max-[800px]:inline">see all →</span>
+          </Link>
+        )}
       </div>
 
       <div aria-busy={loading}>
@@ -74,7 +99,7 @@ const LovedShops = ({ initialShops = [], initialError = false }: LovedShopsProps
           <div role="status" aria-label="Loading shops">
             <span className="sr-only">Loading shops…</span>
             <div aria-hidden="true" className="grid grid-cols-2 gap-4 min-[800px]:grid-cols-4">
-              {Array.from({ length: 4 }, (_, index) => (
+              {Array.from({ length: skeletonCount }, (_, index) => (
                 <div
                   key={index}
                   className="h-44 rounded-card bg-border motion-safe:animate-pulse"

@@ -89,6 +89,8 @@ const Home = async ({ searchParams }: HomeProps) => {
       <LovedShops
         initialShops={shopsResult.data?.shops}
         initialError={shopsResult.error !== null}
+        take={4}
+        showSeeAll
       />
 
       <Banner

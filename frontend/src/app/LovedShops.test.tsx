@@ -7,6 +7,10 @@ const push = vi.fn();
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push }),
 }));
+vi.mock('next/link', () => ({
+  __esModule: true,
+  default: (props: React.AnchorHTMLAttributes<HTMLAnchorElement>) => <a {...props} />,
+}));
 
 let root: Root;
 let container: HTMLDivElement;
@@ -89,4 +93,25 @@ it('shows an empty message when initialShops is empty', async () => {
 
   expect(container.textContent).toContain('No shops are open yet.');
   expect(container.querySelector('[role="alert"]')).toBeNull();
+});
+
+it('links to /shops and retries with take when used as the home page row', async () => {
+  await act(async () => root.render(<LovedShops initialError take={4} showSeeAll />));
+
+  expect(container.querySelector('h2')?.textContent).toContain('shops we love');
+  expect(container.querySelector('a[href="/shops"]')).not.toBeNull();
+
+  await click('Try again');
+  expect(vi.mocked(fetch).mock.calls[0][0]).toContain('/shops?take=4');
+});
+
+it('renders as the all-shops page: h1, no see-all link, retries without take', async () => {
+  await act(async () => root.render(<LovedShops initialError asPage />));
+
+  expect(container.querySelector('h1')?.textContent).toContain('all shops');
+  expect(container.querySelector('a[href="/shops"]')).toBeNull();
+
+  await click('Try again');
+  const url = String(vi.mocked(fetch).mock.calls[0][0]);
+  expect(url).toMatch(/\/shops$/);
 });
